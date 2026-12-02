@@ -1,0 +1,27 @@
+FROM node:24.22.1-slim AS build
+WORKDIR /build
+COPY package.json package-lock.json ./
+RUN HUSKY=0 npm ci
+COPY . .
+ARG VITE_BASE_PATH=/
+ARG VITE_WORKING_DIR=/home/openhands/.openhands/agent-canvas/workspaces
+ARG VITE_POSTHOG_API_KEY=""
+ARG VITE_POSTHOG_SURVEY_ID=""
+RUN npm run build
+
+FROM node:24.22.1-slim
+WORKDIR /opt/agent-canvas
+ARG VITE_BASE_PATH=/
+ENV AGENT_CANVAS_BASE_PATH=${VITE_BASE_PATH}
+COPY --from=build /build/build ./frontend
+COPY --chmod=0644 scripts/static-server.mjs scripts/bind-host.mjs scripts/proxy-utils.mjs scripts/http-body.mjs scripts/mars-*.mjs scripts/tunnel-client.mjs scripts/tunnel-registry.mjs ./
+COPY --from=build /build/node_modules/ws ./node_modules/ws
+COPY --from=build /build/node_modules/httpxy ./node_modules/httpxy
+COPY --from=build /build/node_modules/sirv ./node_modules/sirv
+COPY --from=build /build/node_modules/@polka ./node_modules/@polka
+COPY --from=build /build/node_modules/mrmime ./node_modules/mrmime
+COPY --from=build /build/node_modules/totalist ./node_modules/totalist
+COPY --chmod=0644 docker/frontend-entrypoint.sh ./
+USER node
+EXPOSE 8000
+ENTRYPOINT ["/bin/sh", "/opt/agent-canvas/frontend-entrypoint.sh"]
